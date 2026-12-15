@@ -1,5 +1,7 @@
+@font-face{font-family:"Crimson Text";font-weight:500;font-style:normal;font-display:swap;src:url("../fonts/CrimsonText-Regular.ttf") format("truetype")}
+@font-face{font-family:"Crimson Text";font-weight:600;font-style:normal;font-display:swap;src:url("../fonts/CrimsonText-SemiBold.ttf") format("truetype")}
 :root{--cream:#F0ECE4;--sand:#DED5C8;--taupe:#A99C8A;--char:#292722;--w:#fff;
---serif:"Cormorant Garamond","Iowan Old Style",Georgia,serif;--sans:"Helvetica Neue",Inter,system-ui,sans-serif;--r:14px}
+--serif:"Crimson Text","Iowan Old Style",Georgia,serif;--sans:"Helvetica Neue",Inter,system-ui,sans-serif;--r:14px}
 *{box-sizing:border-box;margin:0}
 body{background:var(--cream);color:var(--char);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
 a{color:inherit;text-decoration:none}

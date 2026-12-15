@@ -158,7 +158,7 @@ document.addEventListener("submit", e => {
 function route() {
   const r = (location.hash.slice(1) || "home"); const v = V[r] ? r : "home";
   $("#view").innerHTML = V[v]();
-  document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + v));
+  document.querySelectorAll("#nav a,#tabbar a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + v));
   if (v === "closet") { renderGrid(); ["q:q", "fc:cat", "fcol:color", "fs:style"].forEach(p => { const [id, k] = p.split(":"); $("#" + id).value = S.f[k]; }); }
   if (v === "stylist") renderResult();
 }

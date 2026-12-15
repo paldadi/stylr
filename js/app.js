@@ -24,6 +24,10 @@ const shape = (cat, hex) => `<g fill="${hex}" stroke="rgba(0,0,0,.15)">${SH[key(
 const uri = svg => "data:image/svg+xml," + encodeURIComponent(svg);
 const art = (cat, hex) => uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110"><rect width="110" height="110" fill="#DED5C8"/>${shape(cat, hex)}</svg>`);
 const imgOf = i => i.img || art(i.cat, COLORS[i.color] || "#A99C8A");
+/* Foto-Plätze: assets/hero.jpg, assets/looks/<id>.jpg, assets/items/<id>.jpg. Fehlt ein Foto, erscheint die Illustration. */
+const withFb = (src, fb, alt) => `<img src="${src}" data-f="${fb}" alt="${esc(alt)}" onerror="this.onerror=null;this.src=this.dataset.f">`;
+const itemImg = i => i.img ? `<img src="${i.img}" alt="${esc(i.name)}">` : withFb(`assets/items/${i.id}.jpg`, art(i.cat, COLORS[i.color] || "#A99C8A"), i.name);
+const lookImg = l => withFb(`assets/looks/${l.id}.jpg`, uri(lookArt(l)), l.title);
 function lookArt(l) {
   const rows = Math.ceil(l.pieces.length / 2), H = Math.max(300 * l.h, 130 + rows * 140);
   const g = l.pieces.map((p, i) => `<g transform="translate(${20 + (i % 2) * 140} ${40 + Math.floor(i / 2) * 140}) scale(1.2)">${shape(p.cat, COLORS[p.color])}</g>`).join("");
@@ -43,10 +47,10 @@ function gen(oc, n) {
 }
 const byId = id => S.closet.find(i => i.id === id);
 function outfitHTML(o, edit) {
-  return `<div class="outfit">${Object.entries(o).map(([slot, id]) => { const i = byId(id); if (!i) return ""; return `<div class="piece"><div class="art" style="aspect-ratio:1"><img src="${imgOf(i)}" alt="${esc(i.name)}"></div><p>${esc(i.name)}</p><small>${i.cat} · ${i.color}</small>${edit ? `<button class="btn ghost sm" data-a="swap" data-slot="${slot}">Swap</button>` : ""}</div>` }).join("")}</div>`;
+  return `<div class="outfit">${Object.entries(o).map(([slot, id]) => { const i = byId(id); if (!i) return ""; return `<div class="piece"><div class="art" style="aspect-ratio:1">${itemImg(i)}</div><p>${esc(i.name)}</p><small>${i.cat} · ${i.color}</small>${edit ? `<button class="btn ghost sm" data-a="swap" data-slot="${slot}">Swap</button>` : ""}</div>` }).join("")}</div>`;
 }
-const itemCard = i => `<div class="item"><div class="art"><img src="${imgOf(i)}" alt="${esc(i.name)}"></div><p>${esc(i.name)}</p><small>${i.cat} · ${i.color} · ${esc(i.brand || "")}</small></div>`;
-const lookCard = l => `<div class="look" data-a="openLook" data-id="${l.id}"><div class="art">${lookArt(l)}</div><div class="row"><span>${l.style}</span><button class="heart" data-a="saveInsp" data-id="${l.id}">${S.saved.insp.includes(l.id) ? "Saved" : "Save"}</button></div></div>`;
+const itemCard = i => `<div class="item"><div class="art">${itemImg(i)}</div><p>${esc(i.name)}</p><small>${i.cat} · ${i.color} · ${esc(i.brand || "")}</small></div>`;
+const lookCard = l => `<div class="look" data-a="openLook" data-id="${l.id}"><div class="art" style="aspect-ratio:1/${l.h}">${lookImg(l)}</div><div class="row"><span>${l.style}</span><button class="heart" data-a="saveInsp" data-id="${l.id}">${S.saved.insp.includes(l.id) ? "Saved" : "Save"}</button></div></div>`;
 
 /* ---------- Views ---------- */
 const V = {
@@ -54,7 +58,7 @@ const V = {
     const h = new Date().getHours(), hi = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
     const o = gen({occasion: "Everyday", style: "Minimal", weather: "Sunny"}, S.n); S.today = o;
     return `<div class="wrap">
-    <div class="hero"><div><p class="muted">${hi}.</p><h1>Your Style. Your Rules.</h1><p>Your wardrobe, planned for you. Tell STYLR. where you're going and what the weather is like – it dresses you from what you already own.</p><a class="btn" href="#stylist">Open AI Stylist</a></div><div class="art">${lookArt(LOOKS[0])}</div></div>
+    <div class="hero"><div><p class="muted">${hi}.</p><h1>Your Style. Your Rules.</h1><p>Your wardrobe, planned for you. Tell STYLR. where you're going and what the weather is like – it dresses you from what you already own.</p><a class="btn" href="#stylist">Open AI Stylist</a></div><div class="art">${withFb("assets/hero.jpg", uri(lookArt(LOOKS[0])), "STYLR.")}</div></div>
     <section><div class="head"><h2>Today's Outfit</h2><div><button class="btn ghost sm" data-a="another">Show another</button> <button class="btn sm" data-a="saveToday">Save outfit</button></div></div>${outfitHTML(o)}</section>
     <section><div class="head"><h2>Your Wardrobe</h2><a class="btn ghost sm" href="#closet">View all</a></div><div class="grid">${S.closet.slice(0, 4).map(itemCard).join("")}</div></section>
     <section><div class="head"><h2>Get Inspired</h2><a class="btn ghost sm" href="#explore">Explore more</a></div><div class="masonry">${LOOKS.slice(0, 3).map(lookCard).join("")}</div></section></div>`;
@@ -99,7 +103,7 @@ function modal(html) { const m = $("#modal"); m.innerHTML = `<div class="sheet" 
 const closeModal = () => { $("#modal").hidden = true; };
 function lookModal(l, analysis) {
   const a = analysis ? analyse(l) : "";
-  modal(`<div class="two"><div class="art">${lookArt(l)}</div><div><h2>${l.title}</h2><p class="muted" style="margin:8px 0 24px">${l.style}</p>${a || `<p>See which pieces from your closet recreate this look and what is missing.</p>`}<p style="margin-top:24px"><button class="btn" data-a="recreate" data-id="${l.id}">Recreate this Look</button> <button class="btn ghost" data-a="saveInsp" data-id="${l.id}">${S.saved.insp.includes(l.id) ? "Saved" : "Save look"}</button></p></div></div>`);
+  modal(`<div class="two"><div class="art" style="aspect-ratio:1/${l.h}">${lookImg(l)}</div><div><h2>${l.title}</h2><p class="muted" style="margin:8px 0 24px">${l.style}</p>${a || `<p>See which pieces from your closet recreate this look and what is missing.</p>`}<p style="margin-top:24px"><button class="btn" data-a="recreate" data-id="${l.id}">Recreate this Look</button> <button class="btn ghost" data-a="saveInsp" data-id="${l.id}">${S.saved.insp.includes(l.id) ? "Saved" : "Save look"}</button></p></div></div>`);
 }
 function analyse(l) {
   const rows = l.pieces.map(p => {

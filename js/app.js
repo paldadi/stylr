@@ -5,9 +5,9 @@ const S = {
   closet: load("stylr.closet", ITEMS),
   saved: load("stylr.saved", {outfits: [], insp: [], wish: []}),
   oc: {occasion: "Everyday", style: "Minimal", weather: "Sunny", note: ""},
-  n: 0, outfit: null, f: {q: "", cat: "All", color: "All", style: "All"}, tab: "outfits", img: null
+  n: 0, outfit: null, outs: null, pref: load("stylr.pref", {items: {}, outs: {}}), f: {q: "", cat: "All", color: "All", style: "All"}, tab: "outfits", img: null
 };
-const persist = () => { try { localStorage.setItem("stylr.closet", JSON.stringify(S.closet)); localStorage.setItem("stylr.saved", JSON.stringify(S.saved)) } catch (e) { toast("Speicher voll – Bild zu groß") } };
+const persist = () => { try { localStorage.setItem("stylr.closet", JSON.stringify(S.closet)); localStorage.setItem("stylr.saved", JSON.stringify(S.saved)); localStorage.setItem("stylr.pref", JSON.stringify(S.pref)) } catch (e) { toast("Speicher voll – Bild zu groß") } };
 const toast = t => { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 2000) };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 
@@ -36,18 +36,28 @@ function lookArt(l) {
 
 /* ---------- Outfit-Logik (später durch KI-API ersetzen: async generate(oc)) ---------- */
 function gen(oc, n) {
-  const o = {}, cold = ["Cold", "Rainy"].includes(oc.weather), formal = ["Business", "Special Event", "Date"].includes(oc.occasion);
+  const o = {}, t = oc.temp === "" || oc.temp == null ? null : +oc.temp, cold = ["Cold", "Rainy"].includes(oc.weather) || (t != null && t <= 12), nt = String(oc.note || "").toLowerCase(), ex = [...nt.matchAll(/(?:no|keine?n?|without|ohne)\s+([a-zäöü-]+)/g)].map(m => m[1]), formal = ["Business", "Special Event", "Date"].includes(oc.occasion);
   for (const [slot, cats] of Object.entries(SLOTS)) {
+    if (slot === "layer" && t != null && t >= 24) continue;
     if (slot === "layer" && !cold && !formal && oc.style !== "Old Money") continue;
     if (slot === "acc" && !["Date", "Special Event", "Business", "Party"].includes(oc.occasion)) continue;
-    const c = S.closet.filter(i => cats.includes(i.cat)).map(i => ({i, s: (i.style === oc.style) * 2 + (formal && ["Shirts", "Pants"].includes(i.cat)) + (cold && i.cat === "Tops") + (!cold && i.cat === "T-Shirts" && ["Everyday", "School"].includes(oc.occasion))})).sort((a, b) => b.s - a.s);
-    if (c.length) o[slot] = c[n % Math.min(c.length, 3)].i.id;
+    const c = S.closet.filter(i => cats.includes(i.cat) && !ex.some(w => (i.cat + " " + i.name).toLowerCase().includes(w.replace(/s$/, "")))).map(i => ({i, s: (S.pref.items[i.id] || 0) + (/simple|schlicht|minimal|clean/.test(nt) && i.style === "Minimal") + (i.style === oc.style) * 2 + (formal && ["Shirts", "Pants"].includes(i.cat)) + (cold && i.cat === "Tops") + (!cold && i.cat === "T-Shirts" && ["Everyday", "School"].includes(oc.occasion))})).sort((a, b) => b.s - a.s);
+    if (c.length) o[slot] = c[n % c.length].i.id;
   }
   return o;
 }
+const NEUTRAL = ["Cream", "White", "Black", "Taupe", "Grey", "Camel", "Navy"];
+function why(o, oc) {
+  const it = Object.values(o).map(id => S.closet.find(i => i.id === id)).filter(Boolean), m = it.filter(i => i.style === oc.style).length, cols = [...new Set(it.map(i => i.color))], p = [];
+  p.push(m ? `${m} of ${it.length} pieces match ${oc.style}.` : `Mixes pieces beyond ${oc.style} for contrast.`);
+  p.push(cols.every(c => NEUTRAL.includes(c)) ? `Neutral palette: ${cols.join(", ")}.` : `Colour accent: ${cols.filter(c => !NEUTRAL.includes(c)).join(", ")}.`);
+  if (o.layer) p.push("Outer layer for the weather.");
+  return p.join(" ");
+}
+function makeOuts() { S.outs = [0, 1, 2].map(k => gen(S.oc, S.n + k)); renderResult(); }
 const byId = id => S.closet.find(i => i.id === id);
 function outfitHTML(o, edit) {
-  return `<div class="outfit">${Object.entries(o).map(([slot, id]) => { const i = byId(id); if (!i) return ""; return `<div class="piece"><div class="art" style="aspect-ratio:1">${itemImg(i)}</div><p>${esc(i.name)}</p><small>${i.cat} · ${i.color}</small>${edit ? `<button class="btn ghost sm" data-a="swap" data-slot="${slot}">Swap</button>` : ""}</div>` }).join("")}</div>`;
+  return `<div class="outfit">${Object.entries(o).map(([slot, id]) => { const i = byId(id); if (!i) return ""; return `<div class="piece"><div class="art" style="aspect-ratio:1">${itemImg(i)}</div><p>${esc(i.name)}</p><small>${i.cat} · ${i.color}</small>${edit != null ? `<button class="btn ghost sm" data-a="swap" data-o="${edit}" data-slot="${slot}">Swap</button>` : ""}</div>` }).join("")}</div>`;
 }
 const itemCard = (i, edit) => `<div class="item"${edit ? ` data-a="editItem" data-id="${i.id}" style="cursor:pointer"` : ""}><div class="art">${itemImg(i)}</div><p>${esc(i.name)}</p><small>${i.cat} · ${i.color} · ${esc(i.brand || "")}</small></div>`;
 const lookCard = l => `<div class="look" data-a="openLook" data-id="${l.id}"><div class="art" style="aspect-ratio:1/${l.h}">${lookImg(l)}</div><div class="row"><span>${l.style}</span><button class="heart" data-a="saveInsp" data-id="${l.id}">${S.saved.insp.includes(l.id) ? "Saved" : "Save"}</button></div></div>`;
@@ -71,7 +81,7 @@ const V = {
   },
   stylist() {
     const grp = (k, arr) => `<label>${k[0].toUpperCase() + k.slice(1)}</label><div class="chips">${arr.map(v => `<button class="chip ${S.oc[k] === v ? "on" : ""}" data-a="set" data-k="${k}" data-v="${v}">${v}</button>`).join("")}</div>`;
-    return `<div class="wrap"><section style="margin-top:32px"><h1 style="font-size:clamp(2.5rem,6vw,4.5rem);margin-bottom:32px">AI Stylist</h1><div class="split"><div>${grp("occasion", OCCASIONS)}${grp("style", STYLES)}${grp("weather", WEATHER)}<label for="note">Anything else? (optional)</label><textarea id="note" rows="3" style="width:100%" placeholder="e.g. no jeans, something warm">${esc(S.oc.note)}</textarea><p style="margin-top:24px"><button class="btn" data-a="generate">Generate Outfit</button></p></div><div id="result"></div></div></section></div>`;
+    return `<div class="wrap"><section style="margin-top:32px"><h1 style="font-size:clamp(2.5rem,6vw,4.5rem);margin-bottom:32px">AI Stylist</h1><div class="split"><div>${grp("occasion", OCCASIONS)}${grp("style", STYLES)}${grp("weather", WEATHER)}<label for="temp">Temperature in °C (optional)</label><input id="temp" type="number" style="width:140px" value="${esc(S.oc.temp ?? "")}"><label for="note">Anything else? (optional)</label><textarea id="note" rows="3" style="width:100%" placeholder="e.g. no jeans, something warm">${esc(S.oc.note)}</textarea><p style="margin-top:24px"><button class="btn" data-a="generate">Generate Outfit</button></p></div><div id="result"></div></div></section></div>`;
   },
   explore() {
     return `<div class="wrap"><section style="margin-top:32px"><div class="head"><h1 style="font-size:clamp(2.5rem,6vw,4.5rem)">Explore</h1><div class="chips">${["All", ...STYLES].map(s => `<button class="chip ${(S.ex || "All") === s ? "on" : ""}" data-a="exStyle" data-v="${s}">${s}</button>`).join("")}</div></div><div class="masonry">${LOOKS.filter(l => !S.ex || S.ex === "All" || l.style === S.ex).map(lookCard).join("") || '<p class="empty">No looks in this style yet.</p>'}</div></section></div>`;
@@ -94,8 +104,11 @@ function renderGrid() {
 }
 function renderResult() {
   const el = $("#result"); if (!el) return;
-  if (!S.outfit) { el.innerHTML = '<div class="art" style="aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;padding:32px;text-align:center"><h3>Choose occasion, style and weather – then generate your outfit.</h3></div>'; return; }
-  el.innerHTML = `<div class="head"><h2>${S.oc.style} for ${S.oc.occasion}</h2></div>${outfitHTML(S.outfit, true)}<p style="margin-top:28px"><button class="btn" data-a="saveOutfit">Save outfit</button> <button class="btn ghost" data-a="more">More suggestions</button></p>`;
+  if (!S.outs) { el.innerHTML = '<div class="art" style="aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;padding:32px;text-align:center"><h3>Choose occasion, style and weather – then generate your outfits.</h3></div>'; return; }
+  el.innerHTML = `<div class="head"><h2>${S.oc.style} for ${S.oc.occasion}</h2></div>` + S.outs.map((o, i) => {
+    const r = S.pref.outs[Object.values(o).join("-")] || 0;
+    return `<div class="saved-outfit"><h3>Option ${i + 1}</h3><p class="muted" style="margin:6px 0 16px">${why(o, S.oc)}</p>${outfitHTML(o, i)}<p style="margin-top:16px"><button class="chip ${r > 0 ? "on" : ""}" data-a="rate" data-i="${i}" data-v="1">Like</button> <button class="chip ${r < 0 ? "on" : ""}" data-a="rate" data-i="${i}" data-v="-1">Not for me</button> <button class="btn ghost sm" data-a="saveOutfit" data-i="${i}">Save outfit</button></p></div>`;
+  }).join("") + '<p style="margin-top:28px"><button class="btn ghost" data-a="more">More suggestions</button></p>';
 }
 
 /* ---------- Modal ---------- */
@@ -138,11 +151,12 @@ async function analyzeImage(src) {
 /* ---------- Actions ---------- */
 const A = {
   close: closeModal,
-  set(d) { S.oc[d.k] = d.v; route(); },
-  generate() { S.oc.note = $("#note").value; S.n = 0; S.outfit = gen(S.oc, 0); renderResult(); },
-  more() { S.n++; S.outfit = gen(S.oc, S.n); renderResult(); },
-  swap(d) { const c = S.closet.filter(i => SLOTS[d.slot].includes(i.cat)), k = c.findIndex(i => i.id === S.outfit[d.slot]); S.outfit[d.slot] = c[(k + 1) % c.length].id; renderResult(); },
-  saveOutfit() { saveO(S.outfit, `${S.oc.style} · ${S.oc.occasion}`); },
+  set(d) { const n = $("#note"), t = $("#temp"); if (n) S.oc.note = n.value; if (t) S.oc.temp = t.value; S.oc[d.k] = d.v; route(); },
+  generate() { S.oc.note = $("#note").value; S.oc.temp = $("#temp").value; S.n = 0; makeOuts(); },
+  more() { S.n += 3; makeOuts(); },
+  swap(d) { const o = S.outs[+d.o], c = S.closet.filter(i => SLOTS[d.slot].includes(i.cat)), k = c.findIndex(i => i.id === o[d.slot]); o[d.slot] = c[(k + 1) % c.length].id; renderResult(); },
+  rate(d) { const o = S.outs[+d.i], sig = Object.values(o).join("-"), v = +d.v, prev = S.pref.outs[sig] || 0, nv = prev === v ? 0 : v; Object.values(o).forEach(id => S.pref.items[id] = (S.pref.items[id] || 0) + nv - prev); S.pref.outs[sig] = nv; persist(); renderResult(); toast(nv > 0 ? "Noted – more like this" : nv < 0 ? "Noted – less like this" : "Rating removed"); },
+  saveOutfit(d) { saveO(S.outs[+d.i], `${S.oc.style} · ${S.oc.occasion}`); },
   saveToday() { saveO(S.today, "Today's Outfit"); },
   another() { S.n++; route(); },
   addItem() { addItemModal(); },

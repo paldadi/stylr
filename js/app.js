@@ -118,7 +118,20 @@ function analyse(l) {
 function addItemModal() {
   S.img = null;
   const sel = (id, a) => `<select id="${id}" style="width:100%">${a.map(x => `<option>${x}</option>`).join("")}</select>`;
-  modal(`<h2 style="margin-bottom:8px">Add Item</h2><form id="add" class="two"><div><label>Photo</label><input type="file" id="file" accept="image/*"><div class="preview" id="pv"></div></div><div><label for="nm">Name</label><input id="nm" required style="width:100%"><label>Category</label>${sel("ct", CATS)}<label>Color</label>${sel("cl", Object.keys(COLORS))}<label for="br">Brand</label><input id="br" style="width:100%"><label>Style</label>${sel("st", STYLES)}<p style="margin-top:24px"><button class="btn" type="submit">Save item</button></p></div></form>`);
+  modal(`<h2 style="margin-bottom:8px">Add Item</h2><form id="add" class="two"><div><label>Photo</label><input type="file" id="file" accept="image/*"><div class="preview" id="pv"></div><p style="margin-top:12px"><button type="button" class="btn ghost sm" data-a="analyze">Analyze photo</button></p></div><div><label for="nm">Name</label><input id="nm" required style="width:100%"><label>Category</label>${sel("ct", CATS)}<label>Color</label>${sel("cl", Object.keys(COLORS))}<label for="br">Brand</label><input id="br" style="width:100%"><label>Style</label>${sel("st", STYLES)}<label>Pattern</label>${sel("pt", ["Solid","Striped","Checked","Printed"])}<label>Fit</label>${sel("ft", ["Regular","Slim","Oversized","Straight"])}<label>Season</label>${sel("se", ["All-year","Spring/Summer","Autumn/Winter"])}<p style="margin-top:24px"><button class="btn" type="submit">Save item</button></p></div></form>`);
+}
+
+/* Platzhalter für die KI-Analyse: erkennt nur die Farbe. Später: fetch("/api/analyze", {method: "POST", body: JSON.stringify({image: src})}) und dasselbe Objekt zurückgeben, z.B. {cat, color, pattern, fit, style, season}. */
+async function analyzeImage(src) {
+  const im = new Image(); im.src = src; await im.decode();
+  const c = document.createElement("canvas"); c.width = c.height = 16;
+  const x = c.getContext("2d"); x.drawImage(im, 0, 0, 16, 16);
+  const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, b = 0;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+  const n = d.length / 4; r /= n; g /= n; b /= n;
+  let best = "Black", bd = 1e9;
+  for (const [k, h] of Object.entries(COLORS)) { const v = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), e = (v[0] - r) ** 2 + (v[1] - g) ** 2 + (v[2] - b) ** 2; if (e < bd) { bd = e; best = k; } }
+  return {color: best};
 }
 
 /* ---------- Actions ---------- */
@@ -132,6 +145,12 @@ const A = {
   saveToday() { saveO(S.today, "Today's Outfit"); },
   another() { S.n++; route(); },
   addItem: addItemModal,
+  async analyze() {
+    if (!S.img) return toast("Upload a photo first");
+    toast("Analyzing…");
+    try { const r = await analyzeImage(S.img), m = {cat: "ct", color: "cl", style: "st", pattern: "pt", fit: "ft", season: "se"}; for (const k in r) { const el = $("#" + m[k]); if (el) el.value = r[k]; } toast("Fields filled – check and save"); }
+    catch (e) { toast("Analysis failed"); }
+  },
   openLook(d) { lookModal(LOOKS.find(l => l.id == d.id)); },
   recreate(d) { lookModal(LOOKS.find(l => l.id == d.id), true); },
   saveInsp(d) { const id = +d.id, a = S.saved.insp, k = a.indexOf(id); k < 0 ? a.push(id) : a.splice(k, 1); persist(); toast(k < 0 ? "Look saved" : "Look removed"); if (!$("#modal").hidden) lookModal(LOOKS.find(l => l.id === id)); route(); },
@@ -154,7 +173,7 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("submit", e => {
   if (e.target.id !== "add") return; e.preventDefault();
-  S.closet.unshift({id: Date.now(), name: $("#nm").value.trim(), cat: $("#ct").value, color: $("#cl").value, brand: $("#br").value.trim(), style: $("#st").value, img: S.img});
+  S.closet.unshift({id: Date.now(), name: $("#nm").value.trim(), cat: $("#ct").value, color: $("#cl").value, brand: $("#br").value.trim(), style: $("#st").value, pattern: $("#pt").value, fit: $("#ft").value, season: $("#se").value, img: S.img});
   persist(); closeModal(); toast("Item added"); renderGrid();
 });
 

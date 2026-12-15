@@ -49,7 +49,7 @@ const byId = id => S.closet.find(i => i.id === id);
 function outfitHTML(o, edit) {
   return `<div class="outfit">${Object.entries(o).map(([slot, id]) => { const i = byId(id); if (!i) return ""; return `<div class="piece"><div class="art" style="aspect-ratio:1">${itemImg(i)}</div><p>${esc(i.name)}</p><small>${i.cat} · ${i.color}</small>${edit ? `<button class="btn ghost sm" data-a="swap" data-slot="${slot}">Swap</button>` : ""}</div>` }).join("")}</div>`;
 }
-const itemCard = i => `<div class="item"><div class="art">${itemImg(i)}</div><p>${esc(i.name)}</p><small>${i.cat} · ${i.color} · ${esc(i.brand || "")}</small></div>`;
+const itemCard = (i, edit) => `<div class="item"${edit ? ` data-a="editItem" data-id="${i.id}" style="cursor:pointer"` : ""}><div class="art">${itemImg(i)}</div><p>${esc(i.name)}</p><small>${i.cat} · ${i.color} · ${esc(i.brand || "")}</small></div>`;
 const lookCard = l => `<div class="look" data-a="openLook" data-id="${l.id}"><div class="art" style="aspect-ratio:1/${l.h}">${lookImg(l)}</div><div class="row"><span>${l.style}</span><button class="heart" data-a="saveInsp" data-id="${l.id}">${S.saved.insp.includes(l.id) ? "Saved" : "Save"}</button></div></div>`;
 
 /* ---------- Views ---------- */
@@ -60,7 +60,7 @@ const V = {
     return `<div class="wrap">
     <div class="hero"><div><p class="muted">${hi}.</p><h1>Your Style. Your Rules.</h1><p>Your wardrobe, planned for you. Tell STYLR. where you're going and what the weather is like – it dresses you from what you already own.</p><a class="btn" href="#stylist">Open AI Stylist</a></div><div class="art">${withFb("assets/hero.jpg", uri(lookArt(LOOKS[0])), "STYLR.")}</div></div>
     <section><div class="head"><h2>Today's Outfit</h2><div><button class="btn ghost sm" data-a="another">Show another</button> <button class="btn sm" data-a="saveToday">Save outfit</button></div></div>${outfitHTML(o)}</section>
-    <section><div class="head"><h2>Your Wardrobe</h2><a class="btn ghost sm" href="#closet">View all</a></div><div class="grid">${S.closet.slice(0, 4).map(itemCard).join("")}</div></section>
+    <section><div class="head"><h2>Your Wardrobe</h2><a class="btn ghost sm" href="#closet">View all</a></div><div class="grid">${S.closet.slice(0, 4).map(i => itemCard(i)).join("")}</div></section>
     <section><div class="head"><h2>Get Inspired</h2><a class="btn ghost sm" href="#explore">Explore more</a></div><div class="masonry">${LOOKS.slice(0, 3).map(lookCard).join("")}</div></section></div>`;
   },
   closet() {
@@ -90,7 +90,7 @@ const V = {
 function renderGrid() {
   const f = S.f, q = f.q.toLowerCase();
   const r = S.closet.filter(i => (f.cat === "All" || i.cat === f.cat) && (f.color === "All" || i.color === f.color) && (f.style === "All" || i.style === f.style) && (!q || [i.name, i.brand, i.cat, i.color, i.style].join(" ").toLowerCase().includes(q)));
-  $("#grid").innerHTML = r.map(itemCard).join("") || '<p class="empty">No items match. Try different filters or add a new piece.</p>';
+  $("#grid").innerHTML = r.map(i => itemCard(i, true)).join("") || '<p class="empty">No items match. Try different filters or add a new piece.</p>';
 }
 function renderResult() {
   const el = $("#result"); if (!el) return;
@@ -115,10 +115,11 @@ function analyse(l) {
   const alts = [0, 1].map(n => { const o = gen({occasion: "Everyday", style: l.style, weather: "Cold"}, n); return Object.values(o).map(id => byId(id).name).join(" + ") }).map(x => `<li><span>${esc(x)}</span></li>`).join("");
   return `<h3>From your closet</h3><ul class="list">${rows}</ul><h3 style="margin-top:20px">Similar combinations</h3><ul class="list">${alts}</ul>`;
 }
-function addItemModal() {
-  S.img = null;
+function addItemModal(it) {
+  S.img = it ? it.img || null : null; S.editId = it ? it.id : null;
   const sel = (id, a) => `<select id="${id}" style="width:100%">${a.map(x => `<option>${x}</option>`).join("")}</select>`;
-  modal(`<h2 style="margin-bottom:8px">Add Item</h2><form id="add" class="two"><div><label>Photo</label><input type="file" id="file" accept="image/*"><div class="preview" id="pv"></div><p style="margin-top:12px"><button type="button" class="btn ghost sm" data-a="analyze">Analyze photo</button></p></div><div><label for="nm">Name</label><input id="nm" required style="width:100%"><label>Category</label>${sel("ct", CATS)}<label>Color</label>${sel("cl", Object.keys(COLORS))}<label for="br">Brand</label><input id="br" style="width:100%"><label>Style</label>${sel("st", STYLES)}<label>Pattern</label>${sel("pt", ["Solid","Striped","Checked","Printed"])}<label>Fit</label>${sel("ft", ["Regular","Slim","Oversized","Straight"])}<label>Season</label>${sel("se", ["All-year","Spring/Summer","Autumn/Winter"])}<p style="margin-top:24px"><button class="btn" type="submit">Save item</button></p></div></form>`);
+  modal(`<h2 style="margin-bottom:8px">${it ? "Edit Item" : "Add Item"}</h2><form id="add" class="two"><div><label>Photo</label><input type="file" id="file" accept="image/*"><div class="preview" id="pv"></div><p style="margin-top:12px"><button type="button" class="btn ghost sm" data-a="analyze">Analyze photo</button></p></div><div><label for="nm">Name</label><input id="nm" required style="width:100%"><label>Category</label>${sel("ct", CATS)}<label>Color</label>${sel("cl", Object.keys(COLORS))}<label for="br">Brand</label><input id="br" style="width:100%"><label>Style</label>${sel("st", STYLES)}<label>Pattern</label>${sel("pt", ["Solid","Striped","Checked","Printed"])}<label>Fit</label>${sel("ft", ["Regular","Slim","Oversized","Straight"])}<label>Season</label>${sel("se", ["All-year","Spring/Summer","Autumn/Winter"])}<p style="margin-top:24px"><button class="btn" type="submit">Save item</button>${it ? ` <button type="button" class="btn ghost" data-a="delItem">Delete</button>` : ""}</p></div></form>`);
+  if (it) { const v = {nm: it.name, ct: it.cat, cl: it.color, br: it.brand || "", st: it.style, pt: it.pattern, ft: it.fit, se: it.season}; for (const k in v) if (v[k]) $("#" + k).value = v[k]; if (it.img) $("#pv").innerHTML = `<img src="${it.img}" alt="Preview">`; }
 }
 
 /* Platzhalter für die KI-Analyse: erkennt nur die Farbe. Später: fetch("/api/analyze", {method: "POST", body: JSON.stringify({image: src})}) und dasselbe Objekt zurückgeben, z.B. {cat, color, pattern, fit, style, season}. */
@@ -144,7 +145,12 @@ const A = {
   saveOutfit() { saveO(S.outfit, `${S.oc.style} · ${S.oc.occasion}`); },
   saveToday() { saveO(S.today, "Today's Outfit"); },
   another() { S.n++; route(); },
-  addItem: addItemModal,
+  addItem() { addItemModal(); },
+  editItem(d) { addItemModal(byId(+d.id)); },
+  delItem(d, b) {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Tap again to delete"; return; }
+    S.closet = S.closet.filter(i => i.id !== S.editId); persist(); closeModal(); toast("Item deleted"); renderGrid();
+  },
   async analyze() {
     if (!S.img) return toast("Upload a photo first");
     toast("Analyzing…");
@@ -160,7 +166,7 @@ const A = {
   rm(d) { S.saved[d.k] = S.saved[d.k].filter(x => x.id != d.id); persist(); route(); }
 };
 function saveO(o, meta) { S.saved.outfits.unshift({id: Date.now(), o: {...o}, meta}); persist(); toast("Outfit saved"); }
-document.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b) { e.stopPropagation(); A[b.dataset.a](b.dataset); } else if (e.target.id === "modal") closeModal(); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b) { e.stopPropagation(); A[b.dataset.a](b.dataset, b); } else if (e.target.id === "modal") closeModal(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 document.addEventListener("input", e => {
   const id = e.target.id, f = S.f;
@@ -173,8 +179,10 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("submit", e => {
   if (e.target.id !== "add") return; e.preventDefault();
-  S.closet.unshift({id: Date.now(), name: $("#nm").value.trim(), cat: $("#ct").value, color: $("#cl").value, brand: $("#br").value.trim(), style: $("#st").value, pattern: $("#pt").value, fit: $("#ft").value, season: $("#se").value, img: S.img});
-  persist(); closeModal(); toast("Item added"); renderGrid();
+  const o = {name: $("#nm").value.trim(), cat: $("#ct").value, color: $("#cl").value, brand: $("#br").value.trim(), style: $("#st").value, pattern: $("#pt").value, fit: $("#ft").value, season: $("#se").value, img: S.img};
+  const k = S.closet.findIndex(i => i.id === S.editId);
+  if (k >= 0) S.closet[k] = {...S.closet[k], ...o}; else S.closet.unshift({id: Date.now(), ...o});
+  persist(); closeModal(); toast(k >= 0 ? "Item updated" : "Item added"); renderGrid();
 });
 
 /* ---------- Router ---------- */
